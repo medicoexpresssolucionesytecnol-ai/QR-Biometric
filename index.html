@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Control de Asistencia Biométrico + QR</title>
-  <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jsqr@1.4.0/dist/jsQR.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -148,269 +148,234 @@
       <input type="tel" id="regTelefono" placeholder="Teléfono (ej. 0414-5551234)">
 
       <button class="btn-primary" onclick="enrolarRostro()">Capturar y Guardar Rostro</button>
-      <button class="btn-secondary" onclick="generarQR()">Generar QR del Carnet</button>
+      <button class="btn-secondary" onclick="generarQR()">Generar QR de Cédula</button>
 
       <div id="qrBox" class="qr-box">
-        <div id="qrCanvas"></div>
-        <div id="qrText" class="qr-label"></div>
-        <button class="btn-success" style="width: 100%;" onclick="descargarQR()">Descargar QR (PNG)</button>
+        <div id="qrcode"></div>
+        <div id="qrLabel" class="qr-label"></div>
+        <button class="btn-success" onclick="descargarQR()">Descargar QR PNG</button>
       </div>
     </div>
   </div>
 
-<script>
-  const API_URL = "https://script.google.com/macros/s/AKfycbyna2oOEKwFRFIwnRfR-ZI2p09-1tv6l37rIKDmvdLKFnOv-BlRcXnq0SDlgWSwgqP8yg/exec";
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbyna2oOEKwFRFIwnRfR-ZI2p09-1tv6l37rIKDmvdLKFnOv-BlRcXnq0SDlgWSwgqP8yg/exec";
+    const MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
 
-  const video = document.getElementById("video");
-  const overlay = document.getElementById("overlay");
-  const statusBox = document.getElementById("status");
-  const dbCount = document.getElementById("dbCount");
+    const video = document.getElementById("video");
+    const overlay = document.getElementById("overlay");
+    const statusDiv = document.getElementById("status");
+    const dbCount = document.getElementById("dbCount");
 
-  let usuariosDB = {};
-  let cooldown = {};
-  let procesando = false;
+    let usuariosDB = {};
+    let procesando = false;
+    let ultimoRegistro = { cedula: "", ts: 0 };
 
-  function setStatus(msg, tipo = "") {
-    statusBox.className = "status" + (tipo ? " " + tipo : "");
-    statusBox.innerText = msg;
-  }
-
-  function normalizarCedula(val) {
-    return String(val || "").trim().toUpperCase();
-  }
-
-  async function cargarUsuarios() {
-    try {
-      const res = await fetch(API_URL + "?accion=usuarios", { cache: "no-store" });
-      usuariosDB = await res.json();
-      dbCount.innerText = `Usuarios activos: ${Object.keys(usuariosDB).length}`;
-    } catch (err) {
-      console.error(err);
-      setStatus("Error al consultar la base de datos en Google Sheets.", "err");
+    function setStatus(texto, tipo = "") {
+      statusDiv.textContent = texto;
+      statusDiv.className = "status" + (tipo ? " " + tipo : "");
     }
-  }
 
-  async function iniciar() {
-    try {
-      const MODEL_URL = "https://justadudewhohacks.github.io/face-api.js/models";
-      await Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-      ]);
-
-      setStatus("Sincronizando base de datos...");
-      await cargarUsuarios();
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" },
-        audio: false
-      });
-      video.srcObject = stream;
-
-      video.addEventListener("loadedmetadata", () => {
-        overlay.width = video.videoWidth;
-        overlay.height = video.videoHeight;
-      });
-
-      setStatus("Listo. Acerque el QR de su cédula y mire de frente a la cámara.");
-      bucleDeteccion();
-    } catch (err) {
-      console.error(err);
-      setStatus("No se pudo iniciar la webcam. Verifica los permisos de cámara del navegador.", "err");
+    function normalizarCedula(val) {
+      return String(val || "").trim().toUpperCase();
     }
-  }
 
-  function bucleDeteccion() {
-    const canvasTemp = document.createElement("canvas");
-    const ctxTemp = canvasTemp.getContext("2d");
-    const ctxOverlay = overlay.getContext("2d");
+    async function esperarLibreria(nombreGlobal, maxIntentos = 50) {
+      let intentos = 0;
+      while (!window[nombreGlobal] && intentos < maxIntentos) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        intentos++;
+      }
+      if (!window[nombreGlobal]) {
+        throw new Error("No se pudo cargar " + nombreGlobal + ". Revisa tu conexión o bloqueador de contenido.");
+      }
+    }
 
-    setInterval(async () => {
-      if (procesando || video.readyState !== 4) return;
+    async function iniciar() {
+      try {
+        setStatus("Cargando librerías y modelos de IA facial...");
+        await esperarLibreria("faceapi");
+        await esperarLibreria("jsQR");
 
-      canvasTemp.width = video.videoWidth;
-      canvasTemp.height = video.videoHeight;
-      ctxTemp.drawImage(video, 0, 0, canvasTemp.width, canvasTemp.height);
-      const imageData = ctxTemp.getImageData(0, 0, canvasTemp.width, canvasTemp.height);
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+        ]);
 
-      const qr = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: "dontInvert"
-      });
+        setStatus("Activando webcam...");
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
 
-      ctxOverlay.clearRect(0, 0, overlay.width, overlay.height);
+        await cargarUsuarios();
+        setStatus("Sistema listo. Muestra el QR de tu cédula frente a la cámara.");
+        bucleDeteccion();
+      } catch (err) {
+        setStatus("Error de cámara o modelos: " + err.message, "err");
+      }
+    }
 
-      if (qr && qr.data) {
+    async function cargarUsuarios() {
+      try {
+        const res = await fetch(API_URL + "?accion=usuarios");
+        usuariosDB = await res.json();
+        dbCount.textContent = "Usuarios activos: " + Object.keys(usuariosDB).length;
+      } catch (err) {
+        setStatus("Error conectando con Google Sheets: " + err.message, "err");
+      }
+    }
+
+    async function bucleDeteccion() {
+      const scanCanvas = document.createElement("canvas");
+      const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+
+      setInterval(async () => {
+        if (procesando || video.readyState !== 4) return;
+
+        scanCanvas.width = video.videoWidth;
+        scanCanvas.height = video.videoHeight;
+        scanCtx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+
+        const imgData = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+        const qr = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "dontInvert" });
+
+        if (!qr || !qr.data) return;
+
         const cedula = normalizarCedula(qr.data);
-        const user = usuariosDB[cedula];
+        const ahora = Date.now();
+        if (cedula === ultimoRegistro.cedula && (ahora - ultimoRegistro.ts) < 12000) return;
 
-        if (!user) {
-          setStatus(`QR leído (${cedula}), pero no está registrado o no está Activo.`, "warn");
-          return;
-        }
-
-        if (cooldown[cedula] && (Date.now() - cooldown[cedula] < 45000)) {
-          setStatus(`${user.nombre} ${user.apellido} (${cedula}) ya marcó recientemente.`, "warn");
-          return;
-        }
-
-        if (!user.descriptor) {
-          setStatus(`QR de ${user.nombre} ${user.apellido} leído, pero falta enrolar su rostro.`, "warn");
+        const usuario = usuariosDB[cedula];
+        if (!usuario || !Array.isArray(usuario.descriptor)) {
+          setStatus("QR leído (" + cedula + "), pero no está registrado o no tiene rostro activo.", "warn");
           return;
         }
 
         procesando = true;
-        setStatus(`QR de ${user.nombre} ${user.apellido} (${cedula}) detectado. Validando rostro...`);
+        setStatus("QR detectado: " + usuario.nombre + " " + usuario.apellido + " (" + cedula + "). Verificando rostro...");
 
         try {
-          const deteccion = await faceapi
+          const det = await faceapi
             .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
             .withFaceLandmarks()
             .withFaceDescriptor();
 
-          if (deteccion) {
-            const box = deteccion.detection.box;
-            const descriptorGuardado = new Float32Array(user.descriptor);
-            const distancia = faceapi.euclideanDistance(deteccion.descriptor, descriptorGuardado);
+          if (!det) {
+            setStatus("Rostro no detectado. Mira de frente junto a tu QR.", "warn");
+            procesando = false;
+            return;
+          }
 
-            ctxOverlay.strokeStyle = distancia < 0.50 ? "#22c55e" : "#ef4444";
-            ctxOverlay.lineWidth = 3;
-            ctxOverlay.strokeRect(box.x, box.y, box.width, box.height);
+          const distancia = faceapi.euclideanDistance(det.descriptor, new Float32Array(usuario.descriptor));
+          if (distancia <= 0.52) {
+            setStatus("Identidad confirmada (" + usuario.nombre + "). Registrando asistencia...");
+            const resp = await fetch(API_URL, {
+              method: "POST",
+              body: JSON.stringify({
+                accion: "asistencia",
+                cedula: cedula,
+                nombre: usuario.nombre,
+                apellido: usuario.apellido,
+                telefono: usuario.telefono
+              })
+            });
+            const data = await resp.json();
+            ultimoRegistro = { cedula: cedula, ts: Date.now() };
 
-            if (distancia < 0.50) {
-              cooldown[cedula] = Date.now();
-              await registrarAsistencia(user);
+            if (data.status === "ok") {
+              setStatus(data.evento + " registrada: " + usuario.nombre + " " + usuario.apellido + " (" + data.hora + ")", "ok");
             } else {
-              setStatus(`El rostro no coincide con el carnet de ${user.nombre} ${user.apellido} (${cedula}).`, "warn");
+              setStatus(data.msg || "Asistencia ya completada hoy.", "warn");
             }
           } else {
-            setStatus(`QR leído (${user.nombre} ${user.apellido}). Coloque su rostro de frente a la cámara.`, "warn");
+            setStatus("El rostro no coincide con la cédula " + cedula + ".", "err");
           }
         } catch (err) {
-          console.error(err);
-          setStatus("Error al procesar el rostro en la webcam.", "err");
-        } finally {
-          procesando = false;
+          setStatus("Error en verificación: " + err.message, "err");
         }
-      }
-    }, 450);
-  }
 
-  async function registrarAsistencia(user) {
-    setStatus(`Registrando asistencia de ${user.nombre} ${user.apellido}...`);
-    try {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          accion: "asistencia",
-          cedula: user.cedula,
-          nombre: user.nombre,
-          apellido: user.apellido,
-          telefono: user.telefono
-        })
-      });
-      const data = await res.json();
-
-      if (data.status === "ok") {
-        setStatus(`${data.evento} registrada: ${user.nombre} ${user.apellido} (${user.cedula}) — ${data.hora}`, "ok");
-      } else if (data.status === "completado") {
-        setStatus(`${user.nombre} ${user.apellido}: ${data.msg}`, "warn");
-      } else {
-        setStatus(data.msg || "No se pudo registrar la asistencia.", "err");
-      }
-    } catch (err) {
-      console.error(err);
-      setStatus("Error de conexión al guardar la asistencia.", "err");
-    }
-  }
-
-  async function enrolarRostro() {
-    const cedula = normalizarCedula(document.getElementById("regCedula").value);
-    const nombre = document.getElementById("regNombre").value.trim();
-    const apellido = document.getElementById("regApellido").value.trim();
-    const telefono = document.getElementById("regTelefono").value.trim();
-
-    if (!cedula || !nombre || !apellido) {
-      return alert("Completa al menos Cédula, Nombre y Apellido.");
+        setTimeout(() => { procesando = false; }, 2500);
+      }, 650);
     }
 
-    procesando = true;
-    setStatus(`Capturando rostro para ${nombre} ${apellido} (${cedula})...`);
+    async function enrolarRostro() {
+      const cedula = normalizarCedula(document.getElementById("regCedula").value);
+      const nombre = document.getElementById("regNombre").value.trim();
+      const apellido = document.getElementById("regApellido").value.trim();
+      const telefono = document.getElementById("regTelefono").value.trim();
 
-    try {
-      const deteccion = await faceapi
+      if (!cedula || !nombre || !apellido) {
+        setStatus("Completa cédula, nombre y apellido antes de capturar el rostro.", "warn");
+        return;
+      }
+
+      setStatus("Detectando rostro para registrar a " + nombre + "...");
+      const det = await faceapi
         .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
         .withFaceLandmarks()
         .withFaceDescriptor();
 
-      if (!deteccion) {
-        setStatus("No se detectó un rostro claro. Mejora la iluminación y mira de frente.", "warn");
-        procesando = false;
+      if (!det) {
+        setStatus("No se detecta ningún rostro. Mira directamente a la webcam.", "err");
         return;
       }
 
-      const descriptorArray = Array.from(deteccion.descriptor);
-
-      const res = await fetch(API_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          accion: "enrolar",
-          cedula,
-          nombre,
-          apellido,
-          telefono,
-          descriptor: descriptorArray
-        })
-      });
-      const data = await res.json();
-
-      usuariosDB[cedula] = { cedula, nombre, apellido, telefono, descriptor: descriptorArray };
-      dbCount.innerText = `Usuarios activos: ${Object.keys(usuariosDB).length}`;
-      generarQR(cedula, `${nombre} ${apellido}`);
-      setStatus(data.msg || `Rostro guardado para ${nombre} ${apellido}.`, "ok");
-    } catch (err) {
-      console.error(err);
-      setStatus("Error al guardar el enrolamiento en Google Sheets.", "err");
-    } finally {
-      procesando = false;
-    }
-  }
-
-  function generarQR(cedulaForzada = "", nombreForzado = "") {
-    const cedula = normalizarCedula(cedulaForzada || document.getElementById("regCedula").value);
-    const nombre = nombreForzado || `${document.getElementById("regNombre").value.trim()} ${document.getElementById("regApellido").value.trim()}`.trim();
-
-    if (!cedula) {
-      return alert("Escribe primero la cédula para generar el QR.");
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            accion: "enrolar",
+            cedula: cedula,
+            nombre: nombre,
+            apellido: apellido,
+            telefono: telefono,
+            descriptor: Array.from(det.descriptor)
+          })
+        });
+        const data = await res.json();
+        if (data.status === "ok") {
+          setStatus(data.msg, "ok");
+          generarQR();
+          await cargarUsuarios();
+        } else {
+          setStatus(data.msg || "No se pudo guardar el registro.", "err");
+        }
+      } catch (err) {
+        setStatus("Error guardando trabajador: " + err.message, "err");
+      }
     }
 
-    const qrContainer = document.getElementById("qrCanvas");
-    qrContainer.innerHTML = "";
-    new QRCode(qrContainer, {
-      text: cedula,
-      width: 160,
-      height: 160,
-      correctLevel: QRCode.CorrectLevel.H
-    });
+    function generarQR() {
+      const cedula = normalizarCedula(document.getElementById("regCedula").value);
+      if (!cedula) {
+        setStatus("Escribe una cédula para generar su código QR.", "warn");
+        return;
+      }
+      const qrDiv = document.getElementById("qrcode");
+      qrDiv.innerHTML = "";
+      new QRCode(qrDiv, { text: cedula, width: 180, height: 180 });
+      document.getElementById("qrLabel").textContent = "Cédula: " + cedula;
+      document.getElementById("qrBox").classList.add("visible");
+    }
 
-    document.getElementById("qrText").innerText = `${nombre ? nombre + " • " : ""}${cedula}`;
-    document.getElementById("qrBox").classList.add("visible");
-  }
+    function descargarQR() {
+      const cedula = normalizarCedula(document.getElementById("regCedula").value) || "trabajador";
+      const canvas = document.querySelector("#qrcode canvas");
+      const img = document.querySelector("#qrcode img");
+      const url = canvas ? canvas.toDataURL("image/png") : (img ? img.src : "");
+      if (!url) return;
 
-  function descargarQR() {
-    const cedula = normalizarCedula(document.getElementById("regCedula").value);
-    const img = document.querySelector("#qrCanvas img");
-    const canvas = document.querySelector("#qrCanvas canvas");
-    const dataUrl = img ? img.src : (canvas ? canvas.toDataURL("image/png") : "");
-    if (!dataUrl) return;
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "QR_" + cedula + ".png";
+      a.click();
+    }
 
-    const link = document.createElement("a");
-    link.href = dataUrl;
-    link.download = `QR_${cedula || "carnet"}.png`;
-    link.click();
-  }
-
-  iniciar();
-</script>
+    window.addEventListener("DOMContentLoaded", iniciar);
+  </script>
 </body>
 </html>
