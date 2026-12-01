@@ -129,7 +129,7 @@
         <video id="video" autoplay muted playsinline></video>
         <canvas id="overlay"></canvas>
       </div>
-      <div id="status" class="status">Cargando modelos de reconocimiento facial y cámara...</div>
+      <div id="status" class="status">Iniciando sistema...</div>
       <div class="meta-bar">
         <span id="dbCount">Usuarios activos: 0</span>
         <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="cargarUsuarios()">Actualizar lista</button>
@@ -163,12 +163,12 @@
     const MODEL_URL = "https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights";
 
     const video = document.getElementById("video");
-    const overlay = document.getElementById("overlay");
     const statusDiv = document.getElementById("status");
     const dbCount = document.getElementById("dbCount");
 
     let usuariosDB = {};
     let procesando = false;
+    let loopActivo = false;
     let ultimoRegistro = { cedula: "", ts: 0 };
 
     function setStatus(texto, tipo = "") {
@@ -180,22 +180,37 @@
       return String(val || "").trim().toUpperCase();
     }
 
-    async function esperarLibreria(nombreGlobal, maxIntentos = 50) {
+    async function esperarLibreria(nombreGlobal, maxIntentos = 60) {
       let intentos = 0;
       while (!window[nombreGlobal] && intentos < maxIntentos) {
         await new Promise(resolve => setTimeout(resolve, 150));
         intentos++;
       }
       if (!window[nombreGlobal]) {
-        throw new Error("No se pudo cargar " + nombreGlobal + ". Revisa tu conexión o bloqueador de contenido.");
+        throw new Error("No se cargó la librería " + nombreGlobal);
+      }
+    }
+
+    async function enviarAPI(bodyObj) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(bodyObj)
+      });
+      const texto = await res.text();
+      try {
+        return JSON.parse(texto);
+      } catch (err) {
+        throw new Error("Respuesta inválida del servidor: " + texto.slice(0, 120));
       }
     }
 
     async function iniciar() {
       try {
-        setStatus("Cargando librerías y modelos de IA facial...");
+        setStatus("Cargando modelos de reconocimiento facial...");
         await esperarLibreria("faceapi");
         await esperarLibreria("jsQR");
+        await esperarLibreria("QRCode");
 
         await Promise.all([
           faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
@@ -213,28 +228,38 @@
 
         await cargarUsuarios();
         setStatus("Sistema listo. Muestra el QR de tu cédula frente a la cámara.");
-        bucleDeteccion();
+        iniciarBucleDeteccion();
       } catch (err) {
-        setStatus("Error de cámara o modelos: " + err.message, "err");
+        setStatus("Error al iniciar: " + (err && err.message ? err.message : err), "err");
       }
     }
 
     async function cargarUsuarios() {
       try {
-        const res = await fetch(API_URL + "?accion=usuarios");
-        usuariosDB = await res.json();
+        const res = await fetch(API_URL + "?accion=usuarios&_t=" + Date.now());
+        const data = await res.json();
+        if (data && data.status === "ok" && data.usuarios) {
+          usuariosDB = data.usuarios;
+        } else if (data && typeof data === "object" && !data.status) {
+          usuariosDB = data;
+        } else {
+          throw new Error((data && data.msg) || "No se pudo leer usuarios");
+        }
         dbCount.textContent = "Usuarios activos: " + Object.keys(usuariosDB).length;
       } catch (err) {
         setStatus("Error conectando con Google Sheets: " + err.message, "err");
       }
     }
 
-    async function bucleDeteccion() {
+    function iniciarBucleDeteccion() {
+      if (loopActivo) return;
+      loopActivo = true;
+
       const scanCanvas = document.createElement("canvas");
       const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
 
       setInterval(async () => {
-        if (procesando || video.readyState !== 4) return;
+        if (procesando || video.readyState !== 4 || !video.videoWidth || !video.videoHeight) return;
 
         scanCanvas.width = video.videoWidth;
         scanCanvas.height = video.videoHeight;
@@ -250,8 +275,8 @@
         if (cedula === ultimoRegistro.cedula && (ahora - ultimoRegistro.ts) < 12000) return;
 
         const usuario = usuariosDB[cedula];
-        if (!usuario || !Array.isArray(usuario.descriptor)) {
-          setStatus("QR leído (" + cedula + "), pero no está registrado o no tiene rostro activo.", "warn");
+        if (!usuario || !Array.isArray(usuario.descriptor) || usuario.descriptor.length === 0) {
+          setStatus("QR leído (" + cedula + "), pero no está enrolado o no tiene rostro activo.", "warn");
           return;
         }
 
@@ -273,17 +298,14 @@
           const distancia = faceapi.euclideanDistance(det.descriptor, new Float32Array(usuario.descriptor));
           if (distancia <= 0.52) {
             setStatus("Identidad confirmada (" + usuario.nombre + "). Registrando asistencia...");
-            const resp = await fetch(API_URL, {
-              method: "POST",
-              body: JSON.stringify({
-                accion: "asistencia",
-                cedula: cedula,
-                nombre: usuario.nombre,
-                apellido: usuario.apellido,
-                telefono: usuario.telefono
-              })
+            const data = await enviarAPI({
+              accion: "asistencia",
+              cedula: cedula,
+              nombre: usuario.nombre,
+              apellido: usuario.apellido,
+              telefono: usuario.telefono
             });
-            const data = await resp.json();
+
             ultimoRegistro = { cedula: cedula, ts: Date.now() };
 
             if (data.status === "ok") {
@@ -296,9 +318,9 @@
           }
         } catch (err) {
           setStatus("Error en verificación: " + err.message, "err");
+        } finally {
+          setTimeout(() => { procesando = false; }, 2500);
         }
-
-        setTimeout(() => { procesando = false; }, 2500);
       }, 650);
     }
 
@@ -310,6 +332,11 @@
 
       if (!cedula || !nombre || !apellido) {
         setStatus("Completa cédula, nombre y apellido antes de capturar el rostro.", "warn");
+        return;
+      }
+
+      if (video.readyState !== 4) {
+        setStatus("La cámara aún no está lista.", "warn");
         return;
       }
 
@@ -325,18 +352,15 @@
       }
 
       try {
-        const res = await fetch(API_URL, {
-          method: "POST",
-          body: JSON.stringify({
-            accion: "enrolar",
-            cedula: cedula,
-            nombre: nombre,
-            apellido: apellido,
-            telefono: telefono,
-            descriptor: Array.from(det.descriptor)
-          })
+        const data = await enviarAPI({
+          accion: "enrolar",
+          cedula: cedula,
+          nombre: nombre,
+          apellido: apellido,
+          telefono: telefono,
+          descriptor: Array.from(det.descriptor)
         });
-        const data = await res.json();
+
         if (data.status === "ok") {
           setStatus(data.msg, "ok");
           generarQR();
