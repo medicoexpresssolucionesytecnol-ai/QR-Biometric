@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Control de Asistencia Biométrico + QR</title>
+  <title>Captura Completa de Carnet + Asistencia</title>
   <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/face-api.js@0.22.2/dist/face-api.min.js';"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jsqr@1.4.0/dist/jsQR.min.js';"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -24,10 +25,10 @@
       gap: 24px;
       flex-wrap: wrap;
       justify-content: center;
-      max-width: 1040px;
+      max-width: 1180px;
       width: 100%;
     }
-    .cam-col { flex: 1 1 540px; max-width: 640px; }
+    .cam-col { flex: 1 1 540px; max-width: 620px; }
     .cam-box {
       position: relative;
       width: 100%;
@@ -37,14 +38,14 @@
       border: 3px solid #334155;
       background: #020617;
     }
-    video, canvas {
+    video, canvas.overlay-canvas {
       position: absolute;
       inset: 0;
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
-    canvas { pointer-events: none; }
+    canvas.overlay-canvas { pointer-events: none; }
     .status {
       margin-top: 12px;
       padding: 14px 16px;
@@ -59,41 +60,64 @@
     .warn { background: #b45309 !important; border-color: #f59e0b !important; color: #fff; }
     .err { background: #b91c1c !important; border-color: #ef4444 !important; color: #fff; }
     .panel {
-      flex: 1 1 320px;
-      max-width: 360px;
+      flex: 1 1 380px;
+      max-width: 480px;
       background: #1e293b;
       border: 1px solid #334155;
-      padding: 22px;
+      padding: 20px;
       border-radius: 14px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      align-self: flex-start;
     }
     .panel h3 { margin: 0; font-size: 18px; }
-    .hint { color: #94a3b8; font-size: 13px; line-height: 1.45; margin: 0; }
-    .last-box {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 14px;
-    }
-    .last-label { color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .last-value { font-weight: 700; color: #f8fafc; }
+    .hint { color: #94a3b8; font-size: 12.5px; line-height: 1.4; margin: 0; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
     button {
-      padding: 11px 14px;
+      padding: 10px 12px;
       border-radius: 8px;
       border: none;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 700;
       cursor: pointer;
+      flex: 1 1 auto;
     }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-primary:hover { background: #1d4ed8; }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
     .btn-secondary { background: #334155; color: #f8fafc; }
     .btn-secondary:hover { background: #475569; }
+    .captures-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 10px;
+      align-items: center;
+      background: #0f172a;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+    }
+    .captures-grid img {
+      width: 100%;
+      border-radius: 8px;
+      background: #020617;
+      border: 1px solid #475569;
+      object-fit: contain;
+      max-height: 150px;
+    }
+    label { font-size: 12px; color: #94a3b8; font-weight: 600; }
+    input, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 13.5px;
+      font-family: inherit;
+    }
+    textarea { min-height: 76px; resize: vertical; }
     .meta-bar {
       display: flex;
       justify-content: space-between;
@@ -106,29 +130,60 @@
 </head>
 <body>
 
-  <h2>Control de Asistencia Biométrico + QR</h2>
+  <h2>Captura Completa de Carnet + Asistencia</h2>
 
   <div class="container">
     <div class="cam-col">
       <div class="cam-box">
         <video id="video" autoplay muted playsinline></video>
-        <canvas id="overlay"></canvas>
+        <canvas id="overlay" class="overlay-canvas"></canvas>
       </div>
       <div id="status" class="status">Iniciando sistema...</div>
       <div class="meta-bar">
         <span id="dbCount">Usuarios activos: 0</span>
-        <button class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="cargarUsuarios()">Actualizar lista</button>
+        <button class="btn-secondary" style="flex:0; padding:6px 10px; font-size:12px;" onclick="cargarUsuarios()">Actualizar lista</button>
       </div>
     </div>
 
     <div class="panel">
-      <h3>Marcaje por Carnet Digital</h3>
-      <p class="hint">Muestra el código QR de tu carnet digital frente a la webcam y mantén tu rostro visible para validar y marcar la asistencia.</p>
+      <h3>Carnet Capturado y Datos</h3>
+      <p class="hint">Coloca todo el carnet frente a la cámara y pulsa <b>Capturar Todo el Carnet</b> para obtener la imagen completa, el rostro y los datos extraídos.</p>
 
-      <div class="last-box">
-        <span class="last-label">Último marcaje</span>
-        <span id="ultimoUsuario" class="last-value">Sin registros aún</span>
-        <span id="ultimoDetalle" class="hint">—</span>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="capturarTodoElCarnet()">Capturar Todo el Carnet</button>
+        <button class="btn-success" onclick="marcarAsistenciaManual()">Marcar Asistencia</button>
+      </div>
+
+      <div class="captures-grid">
+        <div>
+          <label>Carnet completo</label>
+          <img id="imgCarnet" alt="Carnet completo">
+        </div>
+        <div>
+          <label>Rostro</label>
+          <img id="imgRostro" alt="Rostro detectado">
+        </div>
+      </div>
+
+      <div>
+        <label for="campoCedula">Cédula</label>
+        <input type="text" id="campoCedula" placeholder="Ej. V-18452910">
+      </div>
+
+      <div>
+        <label for="campoNombre">Nombre / Apellido</label>
+        <input type="text" id="campoNombre" placeholder="Nombre detectado o ingresado">
+      </div>
+
+      <div>
+        <label for="campoTodo">Todo el texto / datos copiados</label>
+        <textarea id="campoTodo" placeholder="Aquí aparecerá el resumen completo para copiar..."></textarea>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn-secondary" onclick="copiarDatosTexto()">Copiar Todo (Texto)</button>
+        <button class="btn-secondary" onclick="copiarImagenCarnet()">Copiar Imagen Carnet</button>
+        <button class="btn-secondary" onclick="descargarCarnetCompleto()">Descargar PNG</button>
       </div>
     </div>
   </div>
@@ -144,13 +199,12 @@
     const overlayCtx = overlay.getContext("2d");
     const statusDiv = document.getElementById("status");
     const dbCount = document.getElementById("dbCount");
-    const ultimoUsuario = document.getElementById("ultimoUsuario");
-    const ultimoDetalle = document.getElementById("ultimoDetalle");
 
     let usuariosDB = {};
     let procesando = false;
     let loopActivo = false;
     let ultimoRegistro = { cedula: "", ts: 0 };
+    let ultimaCapturaDataUrl = "";
 
     function setStatus(texto, tipo = "") {
       statusDiv.textContent = texto;
@@ -224,7 +278,7 @@
         limpiarOverlay();
 
         await cargarUsuarios();
-        setStatus("Sistema listo. Muestra el QR de tu carnet digital frente a la cámara.");
+        setStatus("Sistema listo. Muestra el carnet o pulsa Capturar Todo el Carnet.");
         iniciarBucleDeteccion();
       } catch (err) {
         setStatus("Error al iniciar: " + (err && err.message ? err.message : err), "err");
@@ -246,6 +300,186 @@
       } catch (err) {
         setStatus("Error conectando con Google Sheets: " + err.message, "err");
       }
+    }
+
+    function extraerCedulaDeTexto(texto) {
+      const match = String(texto || "").toUpperCase().match(/\b[VEJPG]-?\s*\d{6,9}\b/);
+      return match ? match[0].replace(/\s+/g, "") : "";
+    }
+
+    async function capturarTodoElCarnet() {
+      if (video.readyState !== 4 || !video.videoWidth || !video.videoHeight) {
+        setStatus("La cámara aún no está lista.", "warn");
+        return;
+      }
+
+      procesando = true;
+      setStatus("Capturando carnet completo, rostro y texto...");
+
+      try {
+        // 1. Fotograma completo de la webcam
+        const fullCanvas = document.createElement("canvas");
+        fullCanvas.width = video.videoWidth;
+        fullCanvas.height = video.videoHeight;
+        const fullCtx = fullCanvas.getContext("2d");
+        fullCtx.drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
+
+        ultimaCapturaDataUrl = fullCanvas.toDataURL("image/png");
+        document.getElementById("imgCarnet").src = ultimaCapturaDataUrl;
+
+        // 2. Leer QR si existe en el fotograma
+        const imgData = fullCtx.getImageData(0, 0, fullCanvas.width, fullCanvas.height);
+        const qr = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
+        let cedulaDetectada = qr && qr.data ? normalizarCedula(qr.data) : "";
+
+        // 3. Recortar rostro si hay uno visible
+        const det = await faceapi
+          .detectSingleFace(fullCanvas, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.4 }))
+          .withFaceLandmarks();
+
+        if (det && det.detection && det.detection.box) {
+          const { x, y, width, height } = det.detection.box;
+          const padX = width * 0.2;
+          const padY = height * 0.25;
+          const sx = Math.max(0, x - padX);
+          const sy = Math.max(0, y - padY);
+          const sw = Math.min(fullCanvas.width - sx, width + padX * 2);
+          const sh = Math.min(fullCanvas.height - sy, height + padY * 2);
+
+          const faceCanvas = document.createElement("canvas");
+          faceCanvas.width = Math.max(1, Math.round(sw));
+          faceCanvas.height = Math.max(1, Math.round(sh));
+          faceCanvas.getContext("2d").drawImage(fullCanvas, sx, sy, sw, sh, 0, 0, faceCanvas.width, faceCanvas.height);
+          document.getElementById("imgRostro").src = faceCanvas.toDataURL("image/png");
+          dibujarRecuadroRostro(det.detection.box, "#22c55e");
+        }
+
+        // 4. Extraer texto con OCR (Tesseract) si está disponible
+        let textoOCR = "";
+        if (window.Tesseract) {
+          const worker = await Tesseract.createWorker("spa");
+          const ret = await worker.recognize(fullCanvas);
+          textoOCR = (ret && ret.data && ret.data.text ? ret.data.text : "").trim();
+          await worker.terminate();
+        }
+
+        if (!cedulaDetectada && textoOCR) {
+          cedulaDetectada = extraerCedulaDeTexto(textoOCR);
+        }
+
+        const usuarioBD = cedulaDetectada ? usuariosDB[cedulaDetectada] : null;
+        const nombreBD = usuarioBD ? `${usuarioBD.nombre || ""} ${usuarioBD.apellido || ""}`.trim() : "";
+
+        if (cedulaDetectada) {
+          document.getElementById("campoCedula").value = cedulaDetectada;
+        }
+        if (nombreBD) {
+          document.getElementById("campoNombre").value = nombreBD;
+        }
+
+        const resumen = [
+          cedulaDetectada ? `Cédula: ${cedulaDetectada}` : "",
+          nombreBD ? `Nombre: ${nombreBD}` : "",
+          textoOCR ? `Texto OCR:\n${textoOCR}` : ""
+        ].filter(Boolean).join("\n\n");
+
+        document.getElementById("campoTodo").value = resumen;
+        setStatus("Carnet capturado. Revisa o copia los datos.", "ok");
+      } catch (err) {
+        setStatus("Error al capturar el carnet: " + err.message, "err");
+      } finally {
+        setTimeout(() => {
+          procesando = false;
+          overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
+        }, 2000);
+      }
+    }
+
+    async function marcarAsistenciaManual() {
+      const cedula = normalizarCedula(document.getElementById("campoCedula").value);
+      if (!cedula) {
+        setStatus("Indica o captura una cédula antes de marcar asistencia.", "warn");
+        return;
+      }
+
+      const usuario = usuariosDB[cedula];
+      const nombrePartes = (document.getElementById("campoNombre").value || (usuario ? usuario.nombre : "")).trim().split(/\s+/);
+      const nombre = usuario ? usuario.nombre : (nombrePartes[0] || "");
+      const apellido = usuario ? usuario.apellido : nombrePartes.slice(1).join(" ");
+      const telefono = usuario ? usuario.telefono : "";
+
+      try {
+        setStatus("Verificando rostro y enviando asistencia de " + cedula + "...");
+        if (usuario && Array.isArray(usuario.descriptor) && usuario.descriptor.length > 0 && video.readyState === 4) {
+          const det = await faceapi
+            .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.45 }))
+            .withFaceLandmarks()
+            .withFaceDescriptor();
+
+          if (!det) {
+            setStatus("Rostro no detectado frente a la cámara.", "warn");
+            return;
+          }
+          const distancia = faceapi.euclideanDistance(det.descriptor, new Float32Array(usuario.descriptor));
+          if (distancia > UMBRAL_FACIAL) {
+            setStatus("El rostro no coincide con la cédula " + cedula + ".", "err");
+            return;
+          }
+        }
+
+        const data = await enviarAPI({
+          accion: "asistencia",
+          cedula,
+          nombre,
+          apellido,
+          telefono
+        });
+
+        if (data.status === "ok") {
+          setStatus((data.evento || "Asistencia") + " registrada: " + cedula + " (" + (data.hora || "") + ")", "ok");
+        } else {
+          setStatus(data.msg || "No se pudo marcar asistencia.", "warn");
+        }
+      } catch (err) {
+        setStatus("Error al marcar asistencia: " + err.message, "err");
+      }
+    }
+
+    async function copiarDatosTexto() {
+      const cedula = document.getElementById("campoCedula").value.trim();
+      const nombre = document.getElementById("campoNombre").value.trim();
+      const todo = document.getElementById("campoTodo").value.trim();
+      const contenido = todo || [cedula && `Cédula: ${cedula}`, nombre && `Nombre: ${nombre}`].filter(Boolean).join("\n");
+
+      if (!contenido) {
+        setStatus("No hay datos para copiar.", "warn");
+        return;
+      }
+      await navigator.clipboard.writeText(contenido);
+      setStatus("Datos copiados al portapapeles.", "ok");
+    }
+
+    async function copiarImagenCarnet() {
+      if (!ultimaCapturaDataUrl || !navigator.clipboard || !window.ClipboardItem) {
+        setStatus("No hay imagen capturada o el navegador no soporta copiar imágenes.", "warn");
+        return;
+      }
+      const res = await fetch(ultimaCapturaDataUrl);
+      const blob = await res.blob();
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      setStatus("Imagen del carnet copiada al portapapeles.", "ok");
+    }
+
+    function descargarCarnetCompleto() {
+      if (!ultimaCapturaDataUrl) {
+        setStatus("Primero captura el carnet.", "warn");
+        return;
+      }
+      const cedula = normalizarCedula(document.getElementById("campoCedula").value) || "carnet";
+      const a = document.createElement("a");
+      a.href = ultimaCapturaDataUrl;
+      a.download = "Carnet_Completo_" + cedula + ".png";
+      a.click();
     }
 
     function iniciarBucleDeteccion() {
@@ -278,6 +512,8 @@
         }
 
         procesando = true;
+        document.getElementById("campoCedula").value = cedula;
+        document.getElementById("campoNombre").value = `${usuario.nombre || ""} ${usuario.apellido || ""}`.trim();
         setStatus("QR detectado: " + usuario.nombre + " " + usuario.apellido + " (" + cedula + "). Verificando rostro...");
 
         try {
@@ -310,14 +546,9 @@
             ultimoRegistro = { cedula: cedula, ts: Date.now() };
 
             if (data.status === "ok") {
-              const msgOk = data.evento + " registrada: " + usuario.nombre + " " + usuario.apellido + " (" + data.hora + ")";
-              setStatus(msgOk, "ok");
-              ultimoUsuario.textContent = usuario.nombre + " " + usuario.apellido + " (" + cedula + ")";
-              ultimoDetalle.textContent = (data.evento || "Asistencia") + " — " + (data.hora || "");
+              setStatus(data.evento + " registrada: " + usuario.nombre + " " + usuario.apellido + " (" + data.hora + ")", "ok");
             } else {
               setStatus(data.msg || "Asistencia ya completada hoy.", "warn");
-              ultimoUsuario.textContent = usuario.nombre + " " + usuario.apellido + " (" + cedula + ")";
-              ultimoDetalle.textContent = data.msg || "Registro ya existente";
             }
           } else {
             dibujarRecuadroRostro(det.detection.box, "#ef4444");
