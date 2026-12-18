@@ -17,20 +17,20 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 20px;
-      gap: 16px;
+      padding: 16px;
+      gap: 14px;
     }
     .wrap {
       width: 100%;
-      max-width: 720px;
+      max-width: 460px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
     .cam-box {
       position: relative;
       width: 100%;
-      aspect-ratio: 4 / 3;
+      aspect-ratio: 3 / 4;
       border-radius: 18px;
       overflow: hidden;
       border: 3px solid #1e293b;
@@ -45,7 +45,7 @@
     }
     canvas { pointer-events: none; }
     .banner {
-      padding: 18px 20px;
+      padding: 16px 18px;
       border-radius: 16px;
       background: #111827;
       border: 2px solid #1f2937;
@@ -55,8 +55,8 @@
     .banner.ok { background: #14532d; border-color: #22c55e; }
     .banner.warn { background: #78350f; border-color: #f59e0b; }
     .banner.err { background: #7f1d1d; border-color: #ef4444; }
-    .title { font-size: 22px; font-weight: 800; margin: 0 0 6px; }
-    .sub { font-size: 15px; color: #e2e8f0; margin: 0; }
+    .title { font-size: 21px; font-weight: 800; margin: 0 0 6px; }
+    .sub { font-size: 14px; color: #e2e8f0; margin: 0; }
     .meta {
       display: flex;
       justify-content: space-between;
@@ -159,12 +159,27 @@
       return JSON.parse(txt);
     }
 
+    async function obtenerCamaraTrasera() {
+      const intentos = [
+        { video: { facingMode: { exact: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: true, audio: false }
+      ];
+
+      let ultimoError = null;
+      for (const constraints of intentos) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(constraints);
+        } catch (err) {
+          ultimoError = err;
+        }
+      }
+      throw ultimoError || new Error("No se pudo acceder a la cámara");
+    }
+
     async function iniciar() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false
-        });
+        const stream = await obtenerCamaraTrasera();
         video.srcObject = stream;
         await video.play();
         await cargarUsuarios();
