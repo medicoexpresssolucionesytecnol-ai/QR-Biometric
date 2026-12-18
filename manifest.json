@@ -1,0 +1,18 @@
+{
+  "name": "Control de Asistencia QR",
+  "short_name": "Asistencia QR",
+  "start_url": "./?sede=MEDICO_EXPRESS",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/medicoexpresssolucionesytecnol-ai/QR-Biometric/07cae8e1a7d170b3a2ea87c7f2cd33e68802542c/logoqr.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
