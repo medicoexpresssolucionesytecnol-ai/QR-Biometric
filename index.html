@@ -3,37 +3,37 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Escáner QR - Control de Asistencia</title>
+  <title>Asistencia QR Automática</title>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jsqr@1.4.0/dist/jsQR.min.js';"></script>
   <style>
     * { box-sizing: border-box; }
     body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #0f172a;
-      color: #f8fafc;
       margin: 0;
-      padding: 24px;
+      min-height: 100vh;
+      background: #090d16;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
-    }
-    h2 { margin: 0 0 20px; text-align: center; }
-    .container {
-      display: flex;
-      gap: 24px;
-      flex-wrap: wrap;
       justify-content: center;
-      max-width: 980px;
-      width: 100%;
+      padding: 20px;
+      gap: 16px;
     }
-    .cam-col { flex: 1 1 520px; max-width: 600px; }
+    .wrap {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
     .cam-box {
       position: relative;
       width: 100%;
       aspect-ratio: 4 / 3;
-      border-radius: 14px;
+      border-radius: 18px;
       overflow: hidden;
-      border: 3px solid #334155;
+      border: 3px solid #1e293b;
       background: #020617;
     }
     video, canvas {
@@ -44,183 +44,119 @@
       object-fit: cover;
     }
     canvas { pointer-events: none; }
-    .status {
-      margin-top: 12px;
-      padding: 14px 16px;
-      border-radius: 10px;
-      background: #1e293b;
-      border: 1px solid #334155;
+    .banner {
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: #111827;
+      border: 2px solid #1f2937;
       text-align: center;
-      font-weight: 600;
-      line-height: 1.4;
+      transition: all 0.2s ease;
     }
-    .ok { background: #15803d !important; border-color: #22c55e !important; color: #fff; }
-    .warn { background: #b45309 !important; border-color: #f59e0b !important; color: #fff; }
-    .err { background: #b91c1c !important; border-color: #ef4444 !important; color: #fff; }
-    .panel {
-      flex: 1 1 300px;
-      max-width: 340px;
-      background: #1e293b;
-      border: 1px solid #334155;
-      padding: 20px;
-      border-radius: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      align-self: flex-start;
-    }
-    .panel h3 { margin: 0; font-size: 18px; }
-    .hint { color: #94a3b8; font-size: 13px; line-height: 1.45; margin: 0; }
-    .last-box {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      font-size: 14px;
-    }
-    .last-label { color: #94a3b8; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .last-value { font-weight: 700; color: #f8fafc; }
-    button {
-      padding: 10px 14px;
-      border-radius: 8px;
-      border: none;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .btn-secondary { background: #334155; color: #f8fafc; }
-    .btn-secondary:hover { background: #475569; }
-    .meta-bar {
+    .banner.ok { background: #14532d; border-color: #22c55e; }
+    .banner.warn { background: #78350f; border-color: #f59e0b; }
+    .banner.err { background: #7f1d1d; border-color: #ef4444; }
+    .title { font-size: 22px; font-weight: 800; margin: 0 0 6px; }
+    .sub { font-size: 15px; color: #e2e8f0; margin: 0; }
+    .meta {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-top: 10px;
       font-size: 13px;
       color: #94a3b8;
+      padding: 0 4px;
     }
   </style>
 </head>
 <body>
-
-  <h2>Control de Asistencia - Solo QR</h2>
-
-  <div class="container">
-    <div class="cam-col">
-      <div class="cam-box">
-        <video id="video" autoplay muted playsinline></video>
-        <canvas id="overlay"></canvas>
-      </div>
-      <div id="status" class="status">Iniciando cámara y escáner QR...</div>
-      <div class="meta-bar">
-        <span id="dbCount">Usuarios activos: 0</span>
-        <button class="btn-secondary" onclick="cargarUsuarios()">Actualizar lista</button>
-      </div>
+  <div class="wrap">
+    <div class="cam-box">
+      <video id="video" autoplay muted playsinline></video>
+      <canvas id="overlay"></canvas>
     </div>
 
-    <div class="panel">
-      <h3>Último Marcaje</h3>
-      <p class="hint">Muestra únicamente el código QR de tu carnet frente a la cámara.</p>
-      <div class="last-box">
-        <span class="last-label">Trabajador</span>
-        <span id="ultimoUsuario" class="last-value">Sin registros aún</span>
-        <span id="ultimoDetalle" class="hint">—</span>
-      </div>
+    <div id="banner" class="banner">
+      <p id="bannerTitle" class="title">Esperando QR...</p>
+      <p id="bannerSub" class="sub">Muestra el código QR del carnet frente a la cámara</p>
+    </div>
+
+    <div class="meta">
+      <span id="dbCount">Cargando base...</span>
+      <span id="lastTime">Sin marcajes aún</span>
     </div>
   </div>
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbyna2oOEKwFRFIwnRfR-ZI2p09-1tv6l37rIKDmvdLKFnOv-BlRcXnq0SDlgWSwgqP8yg/exec";
-    const COOLDOWN_MS = 10000;
+    const COOLDOWN_MS = 12000;
 
     const video = document.getElementById("video");
     const overlay = document.getElementById("overlay");
-    const overlayCtx = overlay.getContext("2d");
-    const statusDiv = document.getElementById("status");
+    const ctx = overlay.getContext("2d");
+    const banner = document.getElementById("banner");
+    const bannerTitle = document.getElementById("bannerTitle");
+    const bannerSub = document.getElementById("bannerSub");
     const dbCount = document.getElementById("dbCount");
-    const ultimoUsuario = document.getElementById("ultimoUsuario");
-    const ultimoDetalle = document.getElementById("ultimoDetalle");
+    const lastTime = document.getElementById("lastTime");
 
     let usuariosDB = {};
-    let procesando = false;
-    let loopActivo = false;
-    let ultimoRegistro = { cedula: "", ts: 0 };
+    let ocupado = false;
+    let ultimo = { digitos: "", ts: 0 };
 
-    function setStatus(texto, tipo = "") {
-      statusDiv.textContent = texto;
-      statusDiv.className = "status" + (tipo ? " " + tipo : "");
+    function setBanner(estado, titulo, sub) {
+      banner.className = "banner" + (estado ? " " + estado : "");
+      bannerTitle.textContent = titulo;
+      bannerSub.textContent = sub;
     }
 
-    function soloDigitos(val) {
-      return String(val || "").replace(/\D/g, "");
+    function soloDigitos(v) {
+      return String(v || "").replace(/\D/g, "");
     }
 
-    function normalizarCedula(val) {
-      return String(val || "").trim().toUpperCase();
-    }
-
-    function buscarUsuario(cedulaLeida) {
-      const claveExacta = normalizarCedula(cedulaLeida);
-      if (usuariosDB[claveExacta]) return { cedula: claveExacta, usuario: usuariosDB[claveExacta] };
-
-      const digitos = soloDigitos(claveExacta);
-      if (!digitos) return null;
-
+    function buscarUsuario(rawQR) {
+      const limpio = String(rawQR || "").trim().toUpperCase();
+      if (usuariosDB[limpio]) return { cedula: limpio, u: usuariosDB[limpio] };
+      const dig = soloDigitos(limpio);
+      if (!dig) return null;
       for (const [k, u] of Object.entries(usuariosDB)) {
-        if (soloDigitos(k) === digitos) {
-          return { cedula: k, usuario: u };
-        }
+        if (soloDigitos(k) === dig) return { cedula: k, u };
       }
       return null;
     }
 
-    function dibujarRecuadroQR(location, color = "#22c55e") {
-      if (!location || !video.videoWidth || !video.videoHeight) return;
+    function pintarQR(loc, color) {
+      if (!loc || !video.videoWidth) return;
       overlay.width = video.videoWidth;
       overlay.height = video.videoHeight;
-      overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
-      overlayCtx.strokeStyle = color;
-      overlayCtx.lineWidth = 4;
-      overlayCtx.beginPath();
-      overlayCtx.moveTo(location.topLeftCorner.x, location.topLeftCorner.y);
-      overlayCtx.lineTo(location.topRightCorner.x, location.topRightCorner.y);
-      overlayCtx.lineTo(location.bottomRightCorner.x, location.bottomRightCorner.y);
-      overlayCtx.lineTo(location.bottomLeftCorner.x, location.bottomLeftCorner.y);
-      overlayCtx.closePath();
-      overlayCtx.stroke();
-    }
-
-    async function enviarAPI(bodyObj) {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "text/plain;charset=utf-8" },
-        body: JSON.stringify(bodyObj)
-      });
-      const texto = await res.text();
-      try {
-        return JSON.parse(texto);
-      } catch (err) {
-        throw new Error("Respuesta inválida del servidor: " + texto.slice(0, 120));
-      }
+      ctx.clearRect(0, 0, overlay.width, overlay.height);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(loc.topLeftCorner.x, loc.topLeftCorner.y);
+      ctx.lineTo(loc.topRightCorner.x, loc.topRightCorner.y);
+      ctx.lineTo(loc.bottomRightCorner.x, loc.bottomRightCorner.y);
+      ctx.lineTo(loc.bottomLeftCorner.x, loc.bottomLeftCorner.y);
+      ctx.closePath();
+      ctx.stroke();
     }
 
     async function cargarUsuarios() {
       try {
         const res = await fetch(API_URL + "?accion=usuarios&_t=" + Date.now());
         const data = await res.json();
-        if (data && data.status === "ok" && data.usuarios) {
-          usuariosDB = data.usuarios;
-        } else if (data && typeof data === "object" && !data.status) {
-          usuariosDB = data;
-        } else {
-          throw new Error((data && data.msg) || "No se pudo leer usuarios");
-        }
-        dbCount.textContent = "Usuarios activos: " + Object.keys(usuariosDB).length;
-      } catch (err) {
-        setStatus("Error conectando con Google Sheets: " + err.message, "err");
+        usuariosDB = (data && data.usuarios) ? data.usuarios : (data || {});
+        dbCount.textContent = "Usuarios cargados: " + Object.keys(usuariosDB).length;
+      } catch (e) {
+        dbCount.textContent = "Error cargando usuarios";
       }
+    }
+
+    async function enviarAsistencia(payload) {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const txt = await res.text();
+      return JSON.parse(txt);
     }
 
     async function iniciar() {
@@ -232,80 +168,75 @@
         video.srcObject = stream;
         await video.play();
         await cargarUsuarios();
-        setStatus("Sistema listo. Muestra tu código QR frente a la cámara.");
-        iniciarBucleQR();
-      } catch (err) {
-        setStatus("Error al iniciar la cámara: " + (err && err.message ? err.message : err), "err");
+        bucleQR();
+      } catch (e) {
+        setBanner("err", "Error de cámara", e.message || String(e));
       }
     }
 
-    function iniciarBucleQR() {
-      if (loopActivo) return;
-      loopActivo = true;
-
-      const scanCanvas = document.createElement("canvas");
-      const scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+    function bucleQR() {
+      const scan = document.createElement("canvas");
+      const sctx = scan.getContext("2d", { willReadFrequently: true });
 
       setInterval(async () => {
-        if (procesando || video.readyState !== 4 || !video.videoWidth || !video.videoHeight) return;
+        if (ocupado || video.readyState !== 4 || !video.videoWidth) return;
 
-        scanCanvas.width = video.videoWidth;
-        scanCanvas.height = video.videoHeight;
-        scanCtx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+        scan.width = video.videoWidth;
+        scan.height = video.videoHeight;
+        sctx.drawImage(video, 0, 0, scan.width, scan.height);
 
-        const imgData = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
-        const qr = jsQR(imgData.data, imgData.width, imgData.height, { inversionAttempts: "attemptBoth" });
-
+        const img = sctx.getImageData(0, 0, scan.width, scan.height);
+        const qr = jsQR(img.data, img.width, img.height, { inversionAttempts: "attemptBoth" });
         if (!qr || !qr.data) return;
 
-        const cedulaLeida = normalizarCedula(qr.data);
+        const dig = soloDigitos(qr.data);
         const ahora = Date.now();
-        if (soloDigitos(cedulaLeida) === soloDigitos(ultimoRegistro.cedula) && (ahora - ultimoRegistro.ts) < COOLDOWN_MS) return;
+        if (dig && dig === ultimo.digitos && (ahora - ultimo.ts) < COOLDOWN_MS) return;
 
-        procesando = true;
-        dibujarRecuadroQR(qr.location, "#38bdf8");
+        ocupado = true;
+        pintarQR(qr.location, "#38bdf8");
 
-        const encontrado = buscarUsuario(cedulaLeida);
-        const cedulaFinal = encontrado ? encontrado.cedula : cedulaLeida;
-        const nombre = encontrado ? (encontrado.usuario.nombre || "") : "";
-        const apellido = encontrado ? (encontrado.usuario.apellido || "") : "";
-        const telefono = encontrado ? (encontrado.usuario.telefono || "") : "";
+        const match = buscarUsuario(qr.data);
+        const cedula = match ? match.cedula : String(qr.data).trim().toUpperCase();
+        const nombre = match ? (match.u.nombre || "") : "";
+        const apellido = match ? (match.u.apellido || "") : "";
+        const telefono = match ? (match.u.telefono || "") : "";
+        const nombreFull = `${nombre} ${apellido}`.trim() || cedula;
 
-        setStatus(`QR detectado: ${nombre || cedulaFinal}. Registrando asistencia...`);
+        setBanner("", "Escaneando...", `${nombreFull} • ${cedula}`);
 
         try {
-          const data = await enviarAPI({
+          const data = await enviarAsistencia({
             accion: "asistencia",
-            cedula: cedulaFinal,
+            cedula,
             nombre,
             apellido,
             telefono
           });
 
-          ultimoRegistro = { cedula: cedulaFinal, ts: Date.now() };
+          ultimo = { digitos: dig || cedula, ts: Date.now() };
+          const hora = data.hora || new Date().toLocaleTimeString("es-VE");
 
           if (data.status === "ok") {
-            dibujarRecuadroQR(qr.location, "#22c55e");
-            const etiqueta = nombre ? `${nombre} ${apellido}`.trim() : cedulaFinal;
-            setStatus(`${data.evento || "Asistencia"} registrada: ${etiqueta} (${data.hora || ""})`, "ok");
-            ultimoUsuario.textContent = `${etiqueta} (${cedulaFinal})`;
-            ultimoDetalle.textContent = `${data.evento || "Asistencia"} — ${data.hora || ""}`;
+            pintarQR(qr.location, "#22c55e");
+            setBanner("ok", "Escaneo completado", `${nombreFull} • ${cedula} • ${data.evento || "Asistencia"} • ${hora}`);
+            lastTime.textContent = `${nombreFull} (${hora})`;
           } else {
-            dibujarRecuadroQR(qr.location, "#f59e0b");
-            setStatus(data.msg || "Asistencia ya registrada hoy.", "warn");
-            ultimoUsuario.textContent = `${nombre || cedulaFinal} (${cedulaFinal})`;
-            ultimoDetalle.textContent = data.msg || "Sin cambios";
+            pintarQR(qr.location, "#f59e0b");
+            setBanner("warn", data.msg || "Ya registrado hoy", `${nombreFull} • ${cedula}`);
+            lastTime.textContent = `${cedula} (${hora})`;
           }
-        } catch (err) {
-          dibujarRecuadroQR(qr.location, "#ef4444");
-          setStatus("Error enviando a Google Sheets: " + err.message, "err");
+        } catch (e) {
+          pintarQR(qr.location, "#ef4444");
+          setBanner("err", "No se guardó en Sheets", e.message || String(e));
         } finally {
           setTimeout(() => {
-            procesando = false;
-            overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
-          }, 2200);
+            ctx.clearRect(0, 0, overlay.width, overlay.height);
+            setBanner("", "Esperando QR...", "Muestra el código QR del carnet frente a la cámara");
+            ocupado = false;
+          }, 3000);
         }
-      }, 450);
+      }, 350);
     }
 
     window.addEventListener("DOMContentLoaded", iniciar);
