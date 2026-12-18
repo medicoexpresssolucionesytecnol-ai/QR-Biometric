@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Asistencia QR Automática</title>
+  <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/medicoexpresssolucionesytecnol-ai/QR-Biometric/07cae8e1a7d170b3a2ea87c7f2cd33e68802542c/logoqr.png">
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" onerror="this.onerror=null;this.src='https://unpkg.com/jsqr@1.4.0/dist/jsQR.min.js';"></script>
   <style>
     * { box-sizing: border-box; }
@@ -26,6 +27,55 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      background: #111827;
+      border: 1px solid #1f2937;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand img {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid #38bdf8;
+      flex-shrink: 0;
+      background: #020617;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .sede-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #0f2942;
+      color: #7dd3fc;
+      border: 1px solid #0284c7;
+      white-space: nowrap;
     }
     .cam-box {
       position: relative;
@@ -68,6 +118,21 @@
 </head>
 <body>
   <div class="wrap">
+    <div class="header">
+      <div class="brand">
+        <img
+          src="https://raw.githubusercontent.com/medicoexpresssolucionesytecnol-ai/QR-Biometric/07cae8e1a7d170b3a2ea87c7f2cd33e68802542c/logoqr.png"
+          alt="Logo Control de Asistencia QR"
+          onerror="this.style.display='none';"
+        >
+        <div class="brand-text">
+          <span class="brand-title">CONTROL DE ASISTENCIA</span>
+          <span class="brand-sub">Escáner QR automático</span>
+        </div>
+      </div>
+      <span id="sedeBadge" class="sede-pill">MEDICO_EXPRESS</span>
+    </div>
+
     <div class="cam-box">
       <video id="video" autoplay muted playsinline></video>
       <canvas id="overlay"></canvas>
@@ -87,6 +152,9 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbyna2oOEKwFRFIwnRfR-ZI2p09-1tv6l37rIKDmvdLKFnOv-BlRcXnq0SDlgWSwgqP8yg/exec";
     const COOLDOWN_MS = 12000;
+    const SEDE = (new URLSearchParams(location.search).get("sede") || "MEDICO_EXPRESS")
+      .trim()
+      .toUpperCase();
 
     const video = document.getElementById("video");
     const overlay = document.getElementById("overlay");
@@ -96,6 +164,9 @@
     const bannerSub = document.getElementById("bannerSub");
     const dbCount = document.getElementById("dbCount");
     const lastTime = document.getElementById("lastTime");
+    const sedeBadge = document.getElementById("sedeBadge");
+
+    sedeBadge.textContent = SEDE;
 
     let usuariosDB = {};
     let ocupado = false;
@@ -223,6 +294,7 @@
         try {
           const data = await enviarAsistencia({
             accion: "asistencia",
+            sede: SEDE,
             cedula,
             nombre,
             apellido,
